@@ -1,7 +1,6 @@
 package com.campus.rajni;
 
 import com.campus.rajni.config.ObjectMapperProvider;
-import com.campus.rajni.filter.AuthFilter;
 import com.campus.rajni.filter.CorsFilter;
 import org.glassfish.jersey.jackson.JacksonFeature;
 import org.glassfish.jersey.server.ResourceConfig;
@@ -16,6 +15,5 @@ public class JakartaRestConfiguration extends ResourceConfig {
         register(JacksonFeature.class);
         register(ObjectMapperProvider.class);
         register(CorsFilter.class);
-        register(AuthFilter.class);
     }
 }
