@@ -3,7 +3,6 @@ package com.campus.rajni.model;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,7 +12,10 @@ public class Event {
     private String publisherId;
     private String title;
     private String type;
-    private Instant date;
+
+    private String eventDate;
+    private String eventTime;
+
     private String venue;
     private String venueAddress;
     private Double cost = 0.0;
@@ -31,7 +33,8 @@ public class Event {
         doc.append("publisherId", publisherId)
            .append("title", title)
            .append("type", type)
-           .append("date", date)
+           .append("eventDate", eventDate)
+           .append("eventTime", eventTime)
            .append("venue", venue)
            .append("venueAddress", venueAddress)
            .append("cost", cost)
@@ -40,8 +43,7 @@ public class Event {
            .append("attendeeIds", attendeeIds)
            .append("source", source)
            .append("externalId", externalId)
-           .append("favouriteCount", favouriteCount)
-           .append("updatedAt", Instant.now());
+           .append("favouriteCount", favouriteCount);
         if (location != null) {
             doc.append("location", new Document("lat", location.getLat()).append("lng", location.getLng()));
         }
@@ -56,17 +58,21 @@ public class Event {
         e.setPublisherId(doc.getString("publisherId"));
         e.setTitle(doc.getString("title"));
         e.setType(doc.getString("type"));
-        e.setDate(doc.get("date", Instant.class));
+        e.setEventDate(doc.getString("eventDate"));
+        e.setEventTime(doc.getString("eventTime"));
         e.setVenue(doc.getString("venue"));
         e.setVenueAddress(doc.getString("venueAddress"));
         e.setCost(doc.getDouble("cost"));
         e.setMaxAttendees(doc.getInteger("maxAttendees"));
         e.setCurrentAttendees(doc.getInteger("currentAttendees", 0));
+
         Object attendees = doc.get("attendeeIds");
         if (attendees instanceof List<?> list) e.setAttendeeIds((List<String>) list);
+
         e.setSource(doc.getString("source"));
         e.setExternalId(doc.getString("externalId"));
         e.setFavouriteCount(doc.getInteger("favouriteCount", 0));
+
         Document loc = doc.get("location", Document.class);
         if (loc != null) e.setLocation(new GeoPoint(loc.getDouble("lat"), loc.getDouble("lng")));
         return e;
@@ -80,8 +86,10 @@ public class Event {
     public void setTitle(String title) { this.title = title; }
     public String getType() { return type; }
     public void setType(String type) { this.type = type; }
-    public Instant getDate() { return date; }
-    public void setDate(Instant date) { this.date = date; }
+    public String getEventDate() { return eventDate; }
+    public void setEventDate(String eventDate) { this.eventDate = eventDate; }
+    public String getEventTime() { return eventTime; }
+    public void setEventTime(String eventTime) { this.eventTime = eventTime; }
     public String getVenue() { return venue; }
     public void setVenue(String venue) { this.venue = venue; }
     public String getVenueAddress() { return venueAddress; }

@@ -3,15 +3,17 @@ package com.campus.rajni.dao;
 import com.campus.rajni.config.MongoConnection;
 import com.campus.rajni.dto.EventSearchCriteria;
 import com.campus.rajni.model.Event;
+import com.campus.rajni.util.DateTimeUtil;
 import com.mongodb.client.FindIterable;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.Filters;
-import com.mongodb.client.model.Sorts;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -62,29 +64,29 @@ public class EventDao {
 
     /** Atomic: only adds the attendee if there's still room. Returns false if event is full. */
     public boolean addAttendee(String eventId, String studentId) {
+        Document update = new Document("$push", new Document("attendeeIds", studentId))
+                .append("$inc", new Document("currentAttendees", 1));
+
         var result = collection.updateOne(
                 Filters.and(
                         Filters.eq("_id", new ObjectId(eventId)),
                         Filters.expr(new Document("$lt", List.of("$currentAttendees", "$maxAttendees")))
                 ),
-                List.of(
-                        new Document("$push", new Document("attendeeIds", studentId)),
-                        new Document("$set", new Document("currentAttendees",
-                                new Document("$add", List.of("$currentAttendees", 1))))
-                )
+                update
         );
         return result.getModifiedCount() > 0;
     }
 
     public boolean removeAttendee(String eventId, String studentId) {
+        Document update = new Document("$pull", new Document("attendeeIds", studentId))
+                .append("$inc", new Document("currentAttendees", -1));
+
         var result = collection.updateOne(
-                Filters.eq("_id", new ObjectId(eventId)),
-                List.of(
-                        new Document("$pull", new Document("attendeeIds", studentId)),
-                        new Document("$set", new Document("currentAttendees",
-                                new Document("$max", List.of(0,
-                                        new Document("$subtract", List.of("$currentAttendees", 1))))))
-                )
+                Filters.and(
+                        Filters.eq("_id", new ObjectId(eventId)),
+                        Filters.gt("currentAttendees", 0)
+                ),
+                update
         );
         return result.getModifiedCount() > 0;
     }
@@ -107,8 +109,6 @@ public class EventDao {
         if (notBlank(c.getType())) filters.add(Filters.regex("type", Pattern.quote(c.getType()), "i"));
         if (notBlank(c.getVenue())) filters.add(Filters.regex("venue", Pattern.quote(c.getVenue()), "i"));
         if (notBlank(c.getKeyword())) filters.add(Filters.regex("title", Pattern.quote(c.getKeyword()), "i"));
-        if (c.getFromDate() != null) filters.add(Filters.gte("date", c.getFromDate()));
-        if (c.getToDate() != null) filters.add(Filters.lte("date", c.getToDate()));
 
         if (Boolean.TRUE.equals(c.getFreeOnly())) {
             filters.add(Filters.eq("cost", 0.0));
@@ -122,24 +122,59 @@ public class EventDao {
 
         Bson combined = filters.isEmpty() ? new Document() : Filters.and(filters);
 
-        String sortField = "cost".equals(c.getSortBy()) ? "cost"
-                : "title".equals(c.getSortBy()) ? "title"
-                : "date";
-        Bson sort = "desc".equalsIgnoreCase(c.getSortDir())
-                ? Sorts.descending(sortField)
-                : Sorts.ascending(sortField);
-
-        FindIterable<Document> cursor = collection.find(combined).sort(sort);
+        FindIterable<Document> cursor = collection.find(combined);
         List<Event> results = new ArrayList<>();
         for (Document doc : cursor) {
-            Event e = Event.fromDocument(doc);
-            if (c.getLat() != null && c.getLng() != null && c.getRadiusKm() != null && e.getLocation() != null) {
-                double dist = haversineKm(c.getLat(), c.getLng(), e.getLocation().getLat(), e.getLocation().getLng());
-                if (dist > c.getRadiusKm()) continue;
-            }
-            results.add(e);
+            results.add(Event.fromDocument(doc));
         }
+
+        results = applyDateRange(results, c.getFromDate(), c.getToDate());
+        results = applyRadiusFilter(results, c);
+        sortResults(results, c.getSortBy(), c.getSortDir());
+
         return results;
+    }
+
+    private List<Event> applyDateRange(List<Event> events, String fromDate, String toDate) {
+        var from = DateTimeUtil.tryParseDate(fromDate);
+        var to = DateTimeUtil.tryParseDate(toDate);
+        if (from == null && to == null) return events;
+
+        List<Event> filtered = new ArrayList<>();
+        for (Event e : events) {
+            var eventDate = DateTimeUtil.tryParseDate(e.getEventDate());
+            if (eventDate == null) continue; // skip events with unparseable/missing dates
+            if (from != null && eventDate.isBefore(from)) continue;
+            if (to != null && eventDate.isAfter(to)) continue;
+            filtered.add(e);
+        }
+        return filtered;
+    }
+
+    private List<Event> applyRadiusFilter(List<Event> events, EventSearchCriteria c) {
+        if (c.getLat() == null || c.getLng() == null || c.getRadiusKm() == null) return events;
+
+        List<Event> filtered = new ArrayList<>();
+        for (Event e : events) {
+            if (e.getLocation() == null) continue;
+            double dist = haversineKm(c.getLat(), c.getLng(), e.getLocation().getLat(), e.getLocation().getLng());
+            if (dist <= c.getRadiusKm()) filtered.add(e);
+        }
+        return filtered;
+    }
+
+    private void sortResults(List<Event> events, String sortBy, String sortDir) {
+        Comparator<Event> comparator = switch (sortBy == null ? "date" : sortBy) {
+            case "cost" -> Comparator.comparing(Event::getCost, Comparator.nullsLast(Comparator.naturalOrder()));
+            case "title" -> Comparator.comparing(Event::getTitle, Comparator.nullsLast(Comparator.naturalOrder()));
+            default -> Comparator.comparing(
+                    (Event e) -> {
+                        LocalDateTime dt = DateTimeUtil.tryParseDateTime(e.getEventDate(), e.getEventTime());
+                        return dt != null ? dt : LocalDateTime.MAX; // unparseable dates sort last
+                    });
+        };
+        if ("desc".equalsIgnoreCase(sortDir)) comparator = comparator.reversed();
+        events.sort(comparator);
     }
 
     private boolean notBlank(String s) { return s != null && !s.isBlank(); }

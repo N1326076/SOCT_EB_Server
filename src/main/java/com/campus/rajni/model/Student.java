@@ -1,9 +1,9 @@
 package com.campus.rajni.model;
 
+import com.campus.rajni.util.DateTimeUtil;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,9 +15,10 @@ public class Student {
     private String passwordHash;
     private String studentNumber;
     private List<String> bookedEventIds = new ArrayList<>();
-    private List<String> favouriteEventIds = new ArrayList<>(); // Purple-only feature: bookmarking
-    private Instant createdAt;
-    private Instant updatedAt;
+    private List<String> favouriteEventIds = new ArrayList<>();
+
+    private String createdAt;
+    private String updatedAt;
 
     public Document toDocument() {
         Document doc = new Document();
@@ -28,8 +29,8 @@ public class Student {
            .append("studentNumber", studentNumber)
            .append("bookedEventIds", bookedEventIds)
            .append("favouriteEventIds", favouriteEventIds)
-           .append("createdAt", createdAt != null ? createdAt : Instant.now())
-           .append("updatedAt", Instant.now());
+           .append("createdAt", createdAt != null ? createdAt : DateTimeUtil.nowAsStampString())
+           .append("updatedAt", DateTimeUtil.nowAsStampString());
         return doc;
     }
 
@@ -42,12 +43,14 @@ public class Student {
         s.setEmail(doc.getString("email"));
         s.setPasswordHash(doc.getString("passwordHash"));
         s.setStudentNumber(doc.getString("studentNumber"));
+
         Object booked = doc.get("bookedEventIds");
         if (booked instanceof List<?> list) s.setBookedEventIds((List<String>) list);
         Object favs = doc.get("favouriteEventIds");
         if (favs instanceof List<?> list) s.setFavouriteEventIds((List<String>) list);
-        s.setCreatedAt(doc.get("createdAt", Instant.class));
-        s.setUpdatedAt(doc.get("updatedAt", Instant.class));
+
+        s.setCreatedAt(doc.getString("createdAt"));
+        s.setUpdatedAt(doc.getString("updatedAt"));
         return s;
     }
 
@@ -65,8 +68,8 @@ public class Student {
     public void setBookedEventIds(List<String> bookedEventIds) { this.bookedEventIds = bookedEventIds; }
     public List<String> getFavouriteEventIds() { return favouriteEventIds; }
     public void setFavouriteEventIds(List<String> favouriteEventIds) { this.favouriteEventIds = favouriteEventIds; }
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public String getCreatedAt() { return createdAt; }
+    public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
+    public String getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(String updatedAt) { this.updatedAt = updatedAt; }
 }
